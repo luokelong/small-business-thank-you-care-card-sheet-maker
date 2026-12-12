@@ -1,0 +1,8 @@
+{
+  "name": "Small Business Thank-You & Care Card Sheet Maker",
+  "description": "Create 100% vector multi-up thank-you and care instruction card sheets for small businesses with hairline crop marks, offline SVG QR codes, and US Letter or A4 support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
