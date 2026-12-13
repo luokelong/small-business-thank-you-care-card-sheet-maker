@@ -7,6 +7,12 @@ import type {
   ThemeOption,
 } from '../types/print';
 import { generateQrMatrix, type QrMatrixResult } from '../utils/qrCode';
+import {
+  fitFooterLines,
+  fitMessageBlock,
+  fitSingleLineText,
+  type PdfFontKind,
+} from '../utils/cardTextLimits';
 
 export const THEME_OPTIONS: ThemeOption[] = [
   {
@@ -266,10 +272,10 @@ function getDensitySpec(layout: CardLayoutId, cardH: number): DensityLayoutSpec 
       taglineY: 66,
       taglineSize: 7.4,
       dividerY: 75,
-      messageStartY: 90,
+      messageStartY: 89,
       messageSize: 8.1,
-      messageLineHeight: 11.8,
-      maxMessageLines: Math.max(4, Math.floor((cardH - 164) / 11.8)),
+      messageLineHeight: 11.6,
+      maxMessageLines: Math.max(5, Math.floor((cardH - 160) / 11.6) + 1),
       footerRuleOffset: 65,
       qrSize: 35,
       qrQuietPad: 2,
@@ -289,10 +295,10 @@ function getDensitySpec(layout: CardLayoutId, cardH: number): DensityLayoutSpec 
     taglineY: 51.5,
     taglineSize: 6.8,
     dividerY: 58.5,
-    messageStartY: 70.5,
-    messageSize: 7.2,
-    messageLineHeight: 9.6,
-    maxMessageLines: Math.max(3, Math.floor((cardH - 134) / 9.6)),
+    messageStartY: 69.5,
+    messageSize: 7.1,
+    messageLineHeight: 9.4,
+    maxMessageLines: Math.max(4, Math.floor((cardH - 131) / 9.4) + 1),
     footerRuleOffset: 56,
     qrSize: 29,
     qrQuietPad: 1.8,
@@ -300,160 +306,6 @@ function getDensitySpec(layout: CardLayoutId, cardH: number): DensityLayoutSpec 
     footerFontSize: 6.8,
     footerLineHeight: 9.2,
   };
-}
-
-function estimateCharWidthFactor(
-  ch: string,
-  isSerif: boolean,
-  isMono = false
-): number {
-  if (isMono) return 0.62;
-  if (ch === ' ') return 0.28;
-  if ('iIl1!|.,:;`\'"'.includes(ch)) return 0.27;
-  if ('fjt()[]{}'.includes(ch)) return 0.34;
-  if ('mwMW@#%&'.includes(ch)) return isSerif ? 0.84 : 0.86;
-  if (ch >= 'A' && ch <= 'Z') return isSerif ? 0.68 : 0.67;
-  if (ch >= '0' && ch <= '9') return 0.56;
-  return isSerif ? 0.49 : 0.52;
-}
-
-function measureApproxWidth(
-  text: string,
-  fontSize: number,
-  isSerif: boolean,
-  letterSpacing = 0,
-  isMono = false
-): number {
-  let width = 0;
-  for (let i = 0; i < text.length; i++) {
-    width += estimateCharWidthFactor(text[i], isSerif, isMono) * fontSize;
-  }
-  if (text.length > 1 && letterSpacing > 0) {
-    width += (text.length - 1) * letterSpacing;
-  }
-  return width;
-}
-
-function truncateToWidth(
-  text: string,
-  maxWidthPt: number,
-  fontSize: number,
-  isSerif: boolean,
-  letterSpacing = 0,
-  isMono = false
-): string {
-  const cleaned = text.trim();
-  if (!cleaned) return '';
-  if (
-    measureApproxWidth(cleaned, fontSize, isSerif, letterSpacing, isMono) <=
-    maxWidthPt
-  ) {
-    return cleaned;
-  }
-  let end = cleaned.length;
-  while (
-    end > 1 &&
-    measureApproxWidth(
-      `${cleaned.slice(0, end).trimEnd()}…`,
-      fontSize,
-      isSerif,
-      letterSpacing,
-      isMono
-    ) > maxWidthPt
-  ) {
-    end--;
-  }
-  return `${cleaned.slice(0, end).trimEnd()}…`;
-}
-
-function wrapTextLines(
-  rawText: string,
-  maxWidthPt: number,
-  fontSize: number,
-  isSerif: boolean,
-  maxLines: number,
-  isMono = false,
-  letterSpacing = 0
-): string[] {
-  const normalized = rawText.replace(/\r\n/g, '\n').trim();
-  if (!normalized || maxLines <= 0) return [];
-
-  const paragraphs = normalized.split('\n');
-  const lines: string[] = [];
-
-  for (let p = 0; p < paragraphs.length; p++) {
-    const paragraph = paragraphs[p].trim();
-    if (!paragraph) {
-      if (lines.length > 0 && lines.length < maxLines) {
-        lines.push('');
-      }
-      continue;
-    }
-
-    const words = paragraph.split(/\s+/);
-    let currentLine = '';
-
-    for (let w = 0; w < words.length; w++) {
-      const word = words[w];
-      const candidate = currentLine ? `${currentLine} ${word}` : word;
-      if (
-        measureApproxWidth(candidate, fontSize, isSerif, letterSpacing, isMono) <=
-        maxWidthPt
-      ) {
-        currentLine = candidate;
-      } else {
-        if (currentLine) {
-          lines.push(currentLine);
-          if (lines.length >= maxLines) {
-            lines[maxLines - 1] = truncateToWidth(
-              `${lines[maxLines - 1]} ${word}`,
-              maxWidthPt,
-              fontSize,
-              isSerif,
-              letterSpacing,
-              isMono
-            );
-            return lines;
-          }
-        }
-        // Handle single very long unbroken token (e.g., long code or URL)
-        if (
-          measureApproxWidth(word, fontSize, isSerif, letterSpacing, isMono) >
-          maxWidthPt
-        ) {
-          currentLine = truncateToWidth(
-            word,
-            maxWidthPt,
-            fontSize,
-            isSerif,
-            letterSpacing,
-            isMono
-          );
-        } else {
-          currentLine = word;
-        }
-      }
-    }
-
-    if (currentLine) {
-      lines.push(currentLine);
-      if (lines.length >= maxLines) {
-        if (p < paragraphs.length - 1 && paragraphs.slice(p + 1).some((s) => s.trim())) {
-          lines[maxLines - 1] = truncateToWidth(
-            `${lines[maxLines - 1]}…`,
-            maxWidthPt,
-            fontSize,
-            isSerif,
-            letterSpacing,
-            isMono
-          );
-        }
-        return lines;
-      }
-    }
-  }
-
-  return lines.slice(0, maxLines);
 }
 
 function isBulletedCareMessage(rawText: string): boolean {
@@ -754,66 +606,106 @@ export function CardSheetCanvas({
 
   const isHeadingSerif = palette.headingFont.includes('Times');
   const isFooterSerif = palette.footerFont.includes('Times');
+  const isFooterMono = palette.footerFont.includes('Courier');
+
+  const shopNameFont: PdfFontKind = isHeadingSerif ? 'times-bold' : 'helvetica-bold';
+  const taglineFont: PdfFontKind = isHeadingSerif ? 'times' : 'helvetica';
+  const footerPrimaryFont: PdfFontKind = isFooterMono
+    ? 'courier'
+    : isFooterSerif
+      ? 'times-bold'
+      : 'helvetica-bold';
+  const footerSecondaryFont: PdfFontKind = isFooterMono
+    ? 'courier'
+    : isFooterSerif
+      ? 'times'
+      : 'helvetica';
 
   const contentW = cardW - spec.padX * 2;
   const centerX = cardW / 2;
 
-  const displayShopName = truncateToWidth(
+  const fittedShopName = fitSingleLineText(
     (shopName || 'Your Shop Name').toUpperCase(),
     contentW,
     spec.shopNameSize,
-    isHeadingSerif,
-    1.4
+    layout === '4-up' ? 8.5 : layout === '6-up' ? 7.8 : 7.2,
+    shopNameFont,
+    layout === '4-up' ? 1.1 : layout === '6-up' ? 1.0 : 0.9
   );
 
-  const displayTagline = truncateToWidth(
+  const fittedTagline = fitSingleLineText(
     tagline,
     contentW,
     spec.taglineSize,
-    isHeadingSerif,
-    0.4
-  );
-
-  const alignMessageLeft = isBulletedCareMessage(message);
-  const messageLines = useMemo(
-    () =>
-      wrapTextLines(
-        message,
-        alignMessageLeft ? contentW - 4 : contentW - 2,
-        spec.messageSize,
-        false,
-        spec.maxMessageLines
-      ),
-    [message, alignMessageLeft, contentW, spec.messageSize, spec.maxMessageLines]
-  );
-
-  const hasQr = qrMatrix !== null;
-  const qrCaptionText = truncateToWidth(
-    qrLabel.trim(),
-    spec.qrSize + 16,
-    spec.qrLabelSize,
-    false,
-    0.2
+    5.8,
+    taglineFont,
+    0.35
   );
 
   const footerTopY = cardH - spec.footerRuleOffset;
+  const messageBlockBottomLimit =
+    footerTopY - (layout === '4-up' ? 12 : layout === '6-up' ? 9 : 7);
+  const maxMessageBaselineSpan = Math.max(
+    12,
+    messageBlockBottomLimit - spec.messageStartY
+  );
+
+  const alignMessageLeft = isBulletedCareMessage(message);
+  const fittedMessage = useMemo(
+    () =>
+      fitMessageBlock(
+        message,
+        alignMessageLeft ? contentW - 4 : contentW - 2,
+        maxMessageBaselineSpan,
+        spec.messageSize,
+        spec.messageLineHeight,
+        'helvetica'
+      ),
+    [
+      message,
+      alignMessageLeft,
+      contentW,
+      maxMessageBaselineSpan,
+      spec.messageSize,
+      spec.messageLineHeight,
+    ]
+  );
+
+  const hasQr = qrMatrix !== null;
+  const qrCaptionSafeWidth = spec.qrSize + (spec.padX - frameInset - 2) * 2;
+  const fittedQrCaption = fitSingleLineText(
+    qrLabel,
+    qrCaptionSafeWidth,
+    spec.qrLabelSize,
+    4.2,
+    'helvetica',
+    0.15
+  );
+
   const qrBoxX = cardW - spec.padX - spec.qrSize;
   const qrBoxY = footerTopY + (layout === '4-up' ? 8 : layout === '6-up' ? 6 : 4.5);
 
-  const isFooterMono = palette.footerFont.includes('Courier');
   const footerPromoMaxW = hasQr ? contentW - spec.qrSize - 12 : contentW;
-  const footerPromoLines = useMemo(
+  const fittedFooter = useMemo(
     () =>
-      wrapTextLines(
+      fitFooterLines(
         footerPromo,
         footerPromoMaxW,
         spec.footerFontSize,
-        isFooterSerif,
-        2,
-        isFooterMono,
-        0.3
+        spec.footerLineHeight,
+        footerPrimaryFont,
+        footerSecondaryFont,
+        isFooterMono ? 0.2 : 0.25
       ),
-    [footerPromo, footerPromoMaxW, spec.footerFontSize, isFooterSerif, isFooterMono]
+    [
+      footerPromo,
+      footerPromoMaxW,
+      spec.footerFontSize,
+      spec.footerLineHeight,
+      footerPrimaryFont,
+      footerSecondaryFont,
+      isFooterMono,
+    ]
   );
 
   const monogramInitials = extractMonogramInitials(shopName || 'Shop');
@@ -837,28 +729,28 @@ export function CardSheetCanvas({
   const aspectClass =
     paper.id === 'a4' ? 'aspect-[595.28/841.89]' : 'aspect-[612/792]';
 
-  // Build vertical centering offset for the message block so short & long messages look balanced
-  const messageBlockBottomLimit = footerTopY - (layout === '4-up' ? 14 : 9);
-  const availableMsgH = Math.max(0, messageBlockBottomLimit - spec.messageStartY);
-  const actualMsgH =
-    messageLines.length > 0
-      ? (messageLines.length - 1) * spec.messageLineHeight + spec.messageSize
-      : 0;
+  // Vertically balance the fitted message block cleanly above the footer separator
+  const actualMsgSpan =
+    fittedMessage.lines.length > 1
+      ? (fittedMessage.lines.length - 1) * fittedMessage.lineHeight +
+        fittedMessage.fontSize * 0.25
+      : fittedMessage.fontSize * 0.25;
   const messageVerticalShift = Math.max(
     0,
-    Math.min(18, (availableMsgH - actualMsgH) * 0.35)
+    Math.min(18, (maxMessageBaselineSpan - actualMsgSpan) * 0.38)
   );
 
-  // Vertically balance footer promo text against QR box or bottom footer area
+  // Vertically balance fitted footer lines against QR box or bottom footer area
   const footerTextBlockH =
-    footerPromoLines.length > 0
-      ? (footerPromoLines.length - 1) * spec.footerLineHeight + spec.footerFontSize
+    fittedFooter.lines.length > 0
+      ? (fittedFooter.lines.length - 1) * fittedFooter.lineHeight +
+        fittedFooter.primaryFontSize
       : 0;
   const footerZoneCenterY = hasQr
     ? qrBoxY + spec.qrSize / 2
     : footerTopY + (cardH - frameInset - footerTopY) / 2;
   const footerFirstLineY =
-    footerZoneCenterY - footerTextBlockH / 2 + spec.footerFontSize * 0.8;
+    footerZoneCenterY - footerTextBlockH / 2 + fittedFooter.primaryFontSize * 0.8;
 
   const renderCardFace = (key: string, tx: number, ty: number) => (
     <g key={key} transform={`translate(${tx.toFixed(2)}, ${ty.toFixed(2)})`}>
@@ -974,29 +866,29 @@ export function CardSheetCanvas({
         y={spec.shopNameY}
         fill={palette.shopNameFill}
         fontFamily={palette.headingFont}
-        fontSize={spec.shopNameSize}
+        fontSize={fittedShopName.fontSize}
         fontWeight={700}
-        letterSpacing={1.4}
+        letterSpacing={fittedShopName.letterSpacing}
         textAnchor="middle"
         dominantBaseline="alphabetic"
       >
-        {displayShopName}
+        {fittedShopName.text}
       </text>
 
       {/* Tagline / Card Heading */}
-      {displayTagline ? (
+      {fittedTagline.text ? (
         <text
           x={centerX}
           y={spec.taglineY}
           fill={palette.taglineFill}
           fontFamily={palette.headingFont}
-          fontSize={spec.taglineSize}
+          fontSize={fittedTagline.fontSize}
           fontWeight={400}
-          letterSpacing={0.4}
+          letterSpacing={fittedTagline.letterSpacing}
           textAnchor="middle"
           dominantBaseline="alphabetic"
         >
-          {displayTagline}
+          {fittedTagline.text}
         </text>
       ) : null}
 
@@ -1011,7 +903,7 @@ export function CardSheetCanvas({
       />
 
       {/* Card Message / Care Instructions */}
-      {messageLines.map((line, lineIdx) =>
+      {fittedMessage.lines.map((line, lineIdx) =>
         line ? (
           <text
             key={lineIdx}
@@ -1019,11 +911,11 @@ export function CardSheetCanvas({
             y={
               spec.messageStartY +
               messageVerticalShift +
-              lineIdx * spec.messageLineHeight
+              lineIdx * fittedMessage.lineHeight
             }
             fill={palette.bodyFill}
             fontFamily={palette.bodyFont}
-            fontSize={spec.messageSize}
+            fontSize={fittedMessage.fontSize}
             fontWeight={400}
             textAnchor={alignMessageLeft ? 'start' : 'middle'}
             dominantBaseline="alphabetic"
@@ -1034,7 +926,7 @@ export function CardSheetCanvas({
       )}
 
       {/* Subtle Footer Hairline Separator */}
-      {footerPromoLines.length > 0 || hasQr ? (
+      {fittedFooter.lines.length > 0 || hasQr ? (
         <line
           x1={spec.padX}
           y1={footerTopY}
@@ -1046,16 +938,20 @@ export function CardSheetCanvas({
       ) : null}
 
       {/* Footer Discount Code / Social Handle */}
-      {footerPromoLines.map((line, idx) => (
+      {fittedFooter.lines.map((line, idx) => (
         <text
           key={idx}
           x={hasQr ? spec.padX : centerX}
-          y={footerFirstLineY + idx * spec.footerLineHeight}
+          y={footerFirstLineY + idx * fittedFooter.lineHeight}
           fill={idx === 0 ? palette.footerFill : palette.taglineFill}
           fontFamily={palette.footerFont}
-          fontSize={idx === 0 ? spec.footerFontSize : spec.footerFontSize * 0.92}
+          fontSize={
+            idx === 0
+              ? fittedFooter.primaryFontSize
+              : fittedFooter.secondaryFontSize
+          }
           fontWeight={idx === 0 ? 700 : 400}
-          letterSpacing={0.3}
+          letterSpacing={fittedFooter.letterSpacing}
           textAnchor={hasQr ? 'start' : 'middle'}
           dominantBaseline="alphabetic"
         >
@@ -1075,19 +971,19 @@ export function CardSheetCanvas({
             palette.qrFill,
             palette.dividerStroke
           )}
-          {qrCaptionText ? (
+          {fittedQrCaption.text ? (
             <text
               x={qrBoxX + spec.qrSize / 2}
-              y={qrBoxY + spec.qrSize + spec.qrLabelSize + 2.2}
+              y={qrBoxY + spec.qrSize + fittedQrCaption.fontSize + 2.2}
               fill={palette.qrLabelFill}
               fontFamily={palette.bodyFont}
-              fontSize={spec.qrLabelSize}
+              fontSize={fittedQrCaption.fontSize}
               fontWeight={400}
-              letterSpacing={0.2}
+              letterSpacing={fittedQrCaption.letterSpacing}
               textAnchor="middle"
               dominantBaseline="alphabetic"
             >
-              {qrCaptionText}
+              {fittedQrCaption.text}
             </text>
           ) : null}
         </g>

@@ -24,6 +24,14 @@ import {
   subscribeHostInit,
 } from './utils/printBridge';
 import { buildStorageKey, usePersistedFormState } from './utils/formStorage';
+import {
+  CARD_TEXT_LIMITS,
+  clampFooterPromoText,
+  clampMessageText,
+  clampSingleLine,
+  countExplicitLines,
+  getFooterLineLengths,
+} from './utils/cardTextLimits';
 
 const TOOL_SLUG = 'small-business-thank-you-care-card-sheet-maker';
 const FORM_STORAGE_KEY = buildStorageKey(TOOL_SLUG, 1);
@@ -58,7 +66,7 @@ const CARD_PRESETS: Record<CardPresetId, CardCopyPreset> = {
     shopName: 'Wildflower Goods',
     tagline: 'Product Care Instructions',
     message:
-      '• Wash cold on a gentle cycle inside out\n• Lay flat or hang dry away from direct heat\n• Avoid bleach or harsh stain removers\n• Steam lightly on low if needed',
+      '• Wash cold on gentle cycle inside out\n• Lay flat or hang dry away from heat\n• Avoid bleach or harsh stain removers\n• Steam lightly on low if needed',
     footerPromo: 'hello@wildflowergoods.com\n@wildflowergoods',
     qrUrl: 'https://wildflowergoods.com/care',
     qrLabel: 'Full care guide',
@@ -115,19 +123,29 @@ function sanitizeFormState(
       ? raw.presetId
       : defaults.presetId;
   const shopName =
-    typeof raw.shopName === 'string' ? raw.shopName.slice(0, 42) : defaults.shopName;
+    typeof raw.shopName === 'string'
+      ? clampSingleLine(raw.shopName, CARD_TEXT_LIMITS.shopNameMaxChars)
+      : defaults.shopName;
   const tagline =
-    typeof raw.tagline === 'string' ? raw.tagline.slice(0, 56) : defaults.tagline;
+    typeof raw.tagline === 'string'
+      ? clampSingleLine(raw.tagline, CARD_TEXT_LIMITS.taglineMaxChars)
+      : defaults.tagline;
   const message =
-    typeof raw.message === 'string' ? raw.message.slice(0, 240) : defaults.message;
+    typeof raw.message === 'string'
+      ? clampMessageText(raw.message)
+      : defaults.message;
   const footerPromo =
     typeof raw.footerPromo === 'string'
-      ? raw.footerPromo.slice(0, 70)
+      ? clampFooterPromoText(raw.footerPromo)
       : defaults.footerPromo;
   const qrUrl =
-    typeof raw.qrUrl === 'string' ? raw.qrUrl.slice(0, 160) : defaults.qrUrl;
+    typeof raw.qrUrl === 'string'
+      ? clampSingleLine(raw.qrUrl, CARD_TEXT_LIMITS.qrUrlMaxChars)
+      : defaults.qrUrl;
   const qrLabel =
-    typeof raw.qrLabel === 'string' ? raw.qrLabel.slice(0, 26) : defaults.qrLabel;
+    typeof raw.qrLabel === 'string'
+      ? clampSingleLine(raw.qrLabel, CARD_TEXT_LIMITS.qrLabelMaxChars)
+      : defaults.qrLabel;
   const layout: CardLayoutId =
     typeof raw.layout === 'string' && VALID_LAYOUT_IDS.has(raw.layout as CardLayoutId)
       ? (raw.layout as CardLayoutId)
@@ -484,15 +502,20 @@ export default function App() {
               Shop Name
             </label>
             <span className="text-[11px] text-slate-400 font-mono font-tabular">
-              {shopName.length}/42
+              {shopName.length}/{CARD_TEXT_LIMITS.shopNameMaxChars}
             </span>
           </div>
           <input
             id="shop-name"
             type="text"
             value={shopName}
-            maxLength={42}
-            onChange={(e) => updateFormField('shopName', e.target.value)}
+            maxLength={CARD_TEXT_LIMITS.shopNameMaxChars}
+            onChange={(e) =>
+              updateFormField(
+                'shopName',
+                clampSingleLine(e.target.value, CARD_TEXT_LIMITS.shopNameMaxChars)
+              )
+            }
             placeholder="Wildflower Goods"
             className={inputBaseClass}
           />
@@ -504,15 +527,20 @@ export default function App() {
               Tagline
             </label>
             <span className="text-[11px] text-slate-400 font-mono font-tabular">
-              {tagline.length}/56
+              {tagline.length}/{CARD_TEXT_LIMITS.taglineMaxChars}
             </span>
           </div>
           <input
             id="card-tagline"
             type="text"
             value={tagline}
-            maxLength={56}
-            onChange={(e) => updateFormField('tagline', e.target.value)}
+            maxLength={CARD_TEXT_LIMITS.taglineMaxChars}
+            onChange={(e) =>
+              updateFormField(
+                'tagline',
+                clampSingleLine(e.target.value, CARD_TEXT_LIMITS.taglineMaxChars)
+              )
+            }
             placeholder="Thank You for Supporting Small"
             className={inputBaseClass}
           />
@@ -524,20 +552,23 @@ export default function App() {
               Card Message
             </label>
             <span className="text-[11px] text-slate-400 font-mono font-tabular">
-              {message.length}/240
+              {countExplicitLines(message)}/{CARD_TEXT_LIMITS.messageMaxLines} lines ·{' '}
+              {message.length}/{CARD_TEXT_LIMITS.messageMaxChars}
             </span>
           </div>
           <textarea
             id="card-message"
             rows={4}
             value={message}
-            maxLength={240}
-            onChange={(e) => updateFormField('message', e.target.value)}
-            placeholder="Write a thank-you note or care instructions..."
+            maxLength={CARD_TEXT_LIMITS.messageMaxChars}
+            onChange={(e) =>
+              updateFormField('message', clampMessageText(e.target.value))
+            }
+            placeholder="Write a thank-you note or up to 4 care steps..."
             className={`${inputBaseClass} resize-y leading-relaxed`}
           />
           <p className="text-[11px] text-slate-500 leading-snug">
-            Press Enter for new lines. Lines starting with &ldquo;•&rdquo; or &ldquo;-&rdquo; automatically left-align for care checklists.
+            Up to {CARD_TEXT_LIMITS.messageMaxLines} lines ({CARD_TEXT_LIMITS.messageMaxChars} chars). Lines starting with &ldquo;•&rdquo; or &ldquo;-&rdquo; left-align as care checklists.
           </p>
         </div>
 
@@ -546,19 +577,32 @@ export default function App() {
             <label htmlFor="footer-promo" className="text-xs font-medium text-slate-700">
               Discount Code / Social Handle
             </label>
-            <span className="text-[11px] text-slate-400 font-mono font-tabular">
-              {footerPromo.length}/70
-            </span>
+            {(() => {
+              const [line1Len, line2Len] = getFooterLineLengths(footerPromo);
+              const lineCount = countExplicitLines(footerPromo);
+              return (
+                <span className="text-[11px] text-slate-400 font-mono font-tabular whitespace-nowrap">
+                  {lineCount > 1
+                    ? `L1 ${line1Len}/${CARD_TEXT_LIMITS.footerMaxCharsPerLine} · L2 ${line2Len}/${CARD_TEXT_LIMITS.footerMaxCharsPerLine}`
+                    : `${line1Len}/${CARD_TEXT_LIMITS.footerMaxCharsPerLine} · max ${CARD_TEXT_LIMITS.footerMaxLines} lines`}
+                </span>
+              );
+            })()}
           </div>
           <textarea
             id="footer-promo"
             rows={2}
             value={footerPromo}
-            maxLength={70}
-            onChange={(e) => updateFormField('footerPromo', e.target.value)}
+            maxLength={CARD_TEXT_LIMITS.footerMaxTotalChars}
+            onChange={(e) =>
+              updateFormField('footerPromo', clampFooterPromoText(e.target.value))
+            }
             placeholder="SAVE 15%: THANKYOU15&#10;@wildflowergoods"
             className={`${inputBaseClass} resize-none leading-snug`}
           />
+          <p className="text-[11px] text-slate-500 leading-snug">
+            Up to {CARD_TEXT_LIMITS.footerMaxLines} lines, {CARD_TEXT_LIMITS.footerMaxCharsPerLine} chars per line so neither line clips beside the QR code.
+          </p>
         </div>
 
         <div className="space-y-2.5 pt-0.5">
@@ -568,15 +612,20 @@ export default function App() {
                 QR Code URL <span className="text-slate-400 font-normal">(Optional)</span>
               </label>
               <span className="text-[11px] text-slate-400 font-mono font-tabular">
-                {qrUrl.length}/160
+                {qrUrl.length}/{CARD_TEXT_LIMITS.qrUrlMaxChars}
               </span>
             </div>
             <input
               id="qr-url"
               type="url"
               value={qrUrl}
-              maxLength={160}
-              onChange={(e) => updateFormField('qrUrl', e.target.value)}
+              maxLength={CARD_TEXT_LIMITS.qrUrlMaxChars}
+              onChange={(e) =>
+                updateFormField(
+                  'qrUrl',
+                  clampSingleLine(e.target.value, CARD_TEXT_LIMITS.qrUrlMaxChars)
+                )
+              }
               placeholder="https://yourshop.com"
               className={inputBaseClass}
             />
@@ -588,16 +637,21 @@ export default function App() {
                 QR Caption
               </label>
               <span className="text-[11px] text-slate-400 font-mono font-tabular">
-                {qrLabel.length}/26
+                {qrLabel.length}/{CARD_TEXT_LIMITS.qrLabelMaxChars}
               </span>
             </div>
             <input
               id="qr-label"
               type="text"
               value={qrLabel}
-              maxLength={26}
+              maxLength={CARD_TEXT_LIMITS.qrLabelMaxChars}
               disabled={!qrUrl.trim()}
-              onChange={(e) => updateFormField('qrLabel', e.target.value)}
+              onChange={(e) =>
+                updateFormField(
+                  'qrLabel',
+                  clampSingleLine(e.target.value, CARD_TEXT_LIMITS.qrLabelMaxChars)
+                )
+              }
               placeholder="Scan to shop"
               className={`${inputBaseClass} disabled:opacity-50 disabled:cursor-not-allowed`}
             />
