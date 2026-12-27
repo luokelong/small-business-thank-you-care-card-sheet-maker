@@ -1,3 +1,4 @@
+> This project is a branch tool of **[Print-Ready Tools: Turn Any Idea Into a Form-based Vector PDF Generator](https://printreadytool.com/)**. Visit [https://printreadytool.com/](https://printreadytool.com/) to explore more Form-based and Vector-based PDF Generators.
 # Small Business Thank-You & Care Card Sheet Maker
 
 Create polished, print-ready multi-up **Thank-You** and **Product Care Instruction** insert cards right in your browser—no graphic design software required. **Small Business Thank-You & Care Card Sheet Maker** tiles your customized card cleanly across US Letter or A4 cardstock (`4-up`, `6-up`, or `8-up`) with optional hairline corner crop marks, an instant scannable vector QR code, and four curated print themes.
